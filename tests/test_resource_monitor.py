@@ -3,7 +3,7 @@
 import threading
 import time
 
-from emerald_monitor import ResourceMonitor
+from meerkat_monitor import ResourceMonitor
 
 from helpers import FAST_INTERVAL, JOIN_TIMEOUT, SAMPLE_WINDOW, drain
 

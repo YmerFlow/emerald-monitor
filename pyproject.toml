@@ -1,0 +1,5 @@
+# Package metadata lives in setup.py. This file only pins the build backend: setup.py uses
+# license_expression, which setuptools older than 77 does not understand.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"

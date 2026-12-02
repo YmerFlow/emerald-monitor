@@ -1,4 +1,4 @@
-"""Constants and helpers shared by the emerald_monitor tests."""
+"""Constants and helpers shared by the meerkat_monitor tests."""
 
 # Fast enough that the whole suite stays well under a few seconds, slow enough that the
 # sampling loop does not simply spin the CPU.
