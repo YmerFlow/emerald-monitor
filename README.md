@@ -4,7 +4,7 @@ A small monitoring class built around psutil. It records the CPU, RAM and GPU us
 
 The name: in a group of meerkats, one stands sentry while the rest get on with foraging, and calls out when something is coming. This package does the same job for your code, from a background thread.
 
-This package was previously released as `emerald-monitor` (0.1.0 and earlier). Replace `emerald_monitor` with `meerkat_monitor` in your imports.
+This package was previously released as `emerald-monitor` (0.1.0 and earlier). Replace `emerald_monitor` with `meerkat_monitor` in your imports. What changed in each release is in [CHANGELOG.md](https://github.com/YmerFlow/meerkat-monitor/blob/master/CHANGELOG.md).
 
 ## Install
 
@@ -77,7 +77,25 @@ See the example notebook in `example_notebooks/` for a fuller walk-through.
 
 ### GPUs
 
-GPU monitoring is on by default and uses whatever it finds; `ResourceMonitor(gpu=False)` turns it off. There are two kinds of source:
+GPU monitoring is on by default and uses whatever it finds; `ResourceMonitor(gpu=False)` turns it off. Nothing changes in how you call the monitor:
+
+```python
+import torch
+from meerkat_monitor import resource_monitor
+
+with resource_monitor() as monitor:
+    with monitor.section('train'):
+        model = train(model.to('cuda'))   # or 'mps' on Apple Silicon
+
+monitor.get_section_summary()   # now includes peak GPU memory per section
+monitor.plot_logs()             # now includes GPU memory and utilization panels
+```
+
+Here is `plot_logs()` for a run on an Apple M-series Mac: matrix multiplications on the GPU for about 5 s, with idle time before and after. The bottom two panels are the GPU ones:
+
+![plot_logs with GPU panels](https://raw.githubusercontent.com/YmerFlow/meerkat-monitor/master/docs/images/plot_logs_gpu.png)
+
+There are two kinds of source:
 
 | Source | What it measures | Needs | Columns |
 |---|---|---|---|
@@ -107,6 +125,14 @@ pytest
 ```
 
 The tests use a short sampling interval and run headlessly (matplotlib is pinned to the Agg backend), so the whole suite takes a few seconds and never opens a plot window.
+
+The GPU tests use fake GPU sources and fake vendor libraries, so they pass on any machine, GPU or not, and say nothing about real hardware. To check GPU monitoring on a real GPU, install the package with the matching extra and torch on that machine and run:
+
+```
+python -u scripts/gpu_check.py
+```
+
+It prints the GPU sources it found and their readings, loads the GPU with torch for a few seconds inside a section, and prints the GPU columns and the section summary.
 
 ## Releasing
 
