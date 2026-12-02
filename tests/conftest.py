@@ -14,7 +14,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402  (must follow the backend selection)
 import pytest  # noqa: E402
 
-from meerkat_monitor import ResourceMonitor  # noqa: E402
+from meerkat_monitor import ResourceMonitor, gpu  # noqa: E402
 
 from helpers import FAST_INTERVAL, SAMPLE_WINDOW, drain  # noqa: E402
 
@@ -34,6 +34,16 @@ def sampled_monitor(monitor):
     monitor.start_logging()
     time.sleep(SAMPLE_WINDOW)
     return drain(monitor)
+
+
+@pytest.fixture(autouse=True)
+def no_real_gpus(monkeypatch):
+    """Keep results independent of the machine's GPUs: no GPU sources unless a test adds fakes.
+
+    Without this, a Mac (or a box with an NVIDIA driver) adds GPU columns and plot panels that
+    the CPU/RAM tests do not expect. tests/test_gpu.py patches in fake sources where it needs them.
+    """
+    monkeypatch.setattr(gpu, 'open_samplers', lambda: [])
 
 
 @pytest.fixture(autouse=True)
