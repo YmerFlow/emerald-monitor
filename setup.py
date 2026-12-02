@@ -8,11 +8,11 @@ with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
     long_description = f.read()
 
 setup(name='meerkat-monitor',
-      version='0.2.0',
+      version='0.3.0',
       url='https://github.com/YmerFlow/meerkat-monitor',
       author='Benjamin Bloss',
       author_email='benjamin@blossgeo.com',
-      description='Monitor CPU and RAM usage of a Python process between start and stop',
+      description='Monitor CPU, RAM and GPU usage of a Python process between start and stop',
       long_description=long_description,
       long_description_content_type='text/markdown',
       # SPDX expression, written to the License-Expression metadata field (needs setuptools >= 77,
@@ -29,7 +29,11 @@ setup(name='meerkat-monitor',
                         "pandas",
                         "matplotlib",
                         ],
-      extras_require={'test': ["pytest"]},
+      extras_require={'test': ["pytest"],
+                      # GPU device statistics; PyTorch/JAX/Apple GPU monitoring needs no extra
+                      'nvidia': ["nvidia-ml-py"],
+                      'amd': ["amdsmi"],          # Linux x86-64 wheels only
+                      },
       include_package_data=True,
       packages=find_packages(exclude=["tests", "tests.*"]),
       )

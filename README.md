@@ -1,15 +1,22 @@
 # meerkat-monitor
 
-A small monitoring class built around psutil. It records the CPU and RAM use of the current Python process between starting and stopping the monitor, so you can see afterwards what a run cost and when.
+A small monitoring class built around psutil. It records the CPU, RAM and GPU use of the current Python process between starting and stopping the monitor, so you can see afterwards what a run cost and when.
 
 The name: in a group of meerkats, one stands sentry while the rest get on with foraging, and calls out when something is coming. This package does the same job for your code, from a background thread.
 
-This package was previously released as `emerald-monitor` (0.1.0 and earlier). The code is the same; only the name changed, so replace `emerald_monitor` with `meerkat_monitor` in your imports.
+This package was previously released as `emerald-monitor` (0.1.0 and earlier). Replace `emerald_monitor` with `meerkat_monitor` in your imports.
 
 ## Install
 
 ```
 pip install meerkat-monitor
+```
+
+For NVIDIA or AMD whole-GPU statistics, add the matching extra (see [GPUs](#gpus)):
+
+```
+pip install "meerkat-monitor[nvidia]"
+pip install "meerkat-monitor[amd]"      # Linux x86-64 only
 ```
 
 ## Usage
@@ -67,6 +74,28 @@ and the logs as a pandas DataFrame with `monitor_info = monitor.get_logs()`:
 `memory_rss` is the resident memory in GiB. The `cpu_times_*` columns are cumulative CPU seconds, and `elapsed_time` is seconds since the first sample. Export the logs with any pandas writer, for example `monitor_info.to_csv('monitor_log.csv', index=False)`.
 
 See the example notebook in `example_notebooks/` for a fuller walk-through.
+
+### GPUs
+
+GPU monitoring is on by default and uses whatever it finds; `ResourceMonitor(gpu=False)` turns it off. There are two kinds of source:
+
+| Source | What it measures | Needs | Columns |
+|---|---|---|---|
+| PyTorch | Memory held by this process's tensors, per device (CUDA, which includes ROCm builds, and Apple MPS) | torch imported by your code | `torch_cuda<i>_allocated_gib`, `torch_cuda<i>_reserved_gib`, `torch_mps_allocated_gib`, `torch_mps_driver_gib` |
+| JAX | Memory in use and peak, per GPU device | jax imported and in use by your code | `jax_gpu<i>_in_use_gib`, `jax_gpu<i>_peak_gib` |
+| NVIDIA | Whole-GPU memory, utilization and power | the `[nvidia]` extra and an NVIDIA driver | `nvidia<i>_mem_used_gib`, `nvidia<i>_mem_total_gib`, `nvidia<i>_util_pct`, `nvidia<i>_power_w` |
+| AMD | Whole-GPU VRAM, graphics activity and socket power | the `[amd]` extra and ROCm | `amd<i>_mem_used_gib`, `amd<i>_mem_total_gib`, `amd<i>_util_pct`, `amd<i>_power_w` |
+| Apple | GPU utilization and unified memory the GPU has in use | macOS (read from `ioreg`, no sudo) | `apple<i>_util_pct`, `apple<i>_mem_used_gib` |
+
+The framework sources see only that framework's memory in this process; the device sources see the whole GPU, including other processes. Memory is in GiB, utilization in percent and power in watts. When GPU data is present, `plot_logs()` adds a GPU memory and a GPU utilization panel, and `get_section_summary()` adds the peak of each GPU memory column per section.
+
+A few things to know:
+
+- The monitor never imports torch or JAX, and does not read a framework until your code has started using the GPU through it, so it never creates a GPU context or triggers JAX's memory preallocation. A framework first used after the monitor starts gets NaN in its columns for the earlier samples.
+- GPU work runs asynchronously, so `section()` waits for queued PyTorch GPU work at its start and end, and its time includes that work. Pass `sync=False` to skip this. JAX work is not waited for.
+- Inside a container, NVIDIA and AMD report the GPUs the container was given.
+- Apple's `ioreg` statistics are not a documented interface. If a macOS update changes them, the monitor prints a warning, drops the Apple source and carries on with the rest.
+- If any GPU source fails during a run, it is dropped with a printed warning and CPU/RAM sampling continues.
 
 ## Running the tests
 
