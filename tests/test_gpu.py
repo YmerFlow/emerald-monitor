@@ -211,12 +211,18 @@ def test_jax_sampler_reads_gpu_devices_only(monkeypatch):
 
 # --- device sources ---------------------------------------------------------------------------
 
-def fake_pynvml(driver=True, power_supported=True):
-    """A stand-in for nvidia-ml-py's pynvml module with one GPU."""
+def fake_pynvml(driver=True, power_supported=True, util_flaky=False):
+    """A stand-in for nvidia-ml-py's pynvml module with one GPU.
+
+    ``util_flaky`` makes utilization fail with NVMLError_Unknown on every other call, as a
+    Windows laptop GPU does while idle.
+    """
     class NVMLError(Exception):
         pass
     errors = {name: type(name, (NVMLError,), {}) for name in
-              ('NVMLError_LibraryNotFound', 'NVMLError_DriverNotLoaded', 'NVMLError_NotSupported')}
+              ('NVMLError_LibraryNotFound', 'NVMLError_DriverNotLoaded', 'NVMLError_NotSupported',
+               'NVMLError_Unknown', 'NVMLError_GpuIsLost')}
+    util_calls = []
 
     def init():
         if not driver:
@@ -227,13 +233,19 @@ def fake_pynvml(driver=True, power_supported=True):
             raise errors['NVMLError_NotSupported']()
         return 150_000   # milliwatts
 
+    def util(handle):
+        util_calls.append(handle)
+        if util_flaky and len(util_calls) % 2 == 0:
+            raise errors['NVMLError_Unknown']()
+        return types.SimpleNamespace(gpu=75)
+
     return types.SimpleNamespace(
         NVMLError=NVMLError, **errors,
         nvmlInit=init,
         nvmlDeviceGetCount=lambda: 1,
         nvmlDeviceGetHandleByIndex=lambda i: f'handle{i}',
         nvmlDeviceGetMemoryInfo=lambda h: types.SimpleNamespace(used=4 * GIB, total=16 * GIB),
-        nvmlDeviceGetUtilizationRates=lambda h: types.SimpleNamespace(gpu=75),
+        nvmlDeviceGetUtilizationRates=util,
         nvmlDeviceGetPowerUsage=power,
     )
 
@@ -249,6 +261,24 @@ def test_nvidia_sampler_reads_memory_utilization_and_power(monkeypatch):
 def test_nvidia_unsupported_reading_is_nan(monkeypatch):
     monkeypatch.setitem(sys.modules, 'pynvml', fake_pynvml(power_supported=False))
     assert math.isnan(gpu.open_nvidia()()['nvidia0_power_w'])
+
+
+def test_nvidia_unknown_error_is_nan_for_that_sample_only(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'pynvml', fake_pynvml(util_flaky=True))
+    sample = gpu.open_nvidia()
+    readings = [sample()['nvidia0_util_pct'] for _ in range(4)]
+    assert readings[0] == 75 and readings[2] == 75
+    assert math.isnan(readings[1]) and math.isnan(readings[3])
+
+
+def test_nvidia_other_errors_still_raise(monkeypatch):
+    pynvml = fake_pynvml()
+    def lost(handle):
+        raise pynvml.NVMLError_GpuIsLost()
+    pynvml.nvmlDeviceGetMemoryInfo = lost
+    monkeypatch.setitem(sys.modules, 'pynvml', pynvml)
+    with pytest.raises(pynvml.NVMLError_GpuIsLost):
+        gpu.open_nvidia()()
 
 
 def test_nvidia_without_a_driver_is_not_opened(monkeypatch):

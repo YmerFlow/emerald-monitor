@@ -103,8 +103,9 @@ def open_nvidia():
     callable or None
         A function returning, per device ``i``: ``nvidia<i>_mem_used_gib``,
         ``nvidia<i>_mem_total_gib`` [GiB], ``nvidia<i>_util_pct`` [%, share of the last sample
-        period a kernel was running] and ``nvidia<i>_power_w`` [W]. None when the package or the
-        driver is missing.
+        period a kernel was running] and ``nvidia<i>_power_w`` [W]. A reading the GPU does not
+        support, or that fails with NVML's "Unknown" error, is NaN for that sample. None when
+        the package or the driver is missing.
     """
     try:
         import pynvml
@@ -120,18 +121,25 @@ def open_nvidia():
         return None
 
     def _or_nan(read, handle):
-        """Return read(handle), or NaN if this GPU model does not support that reading."""
+        """Return read(handle), or NaN if the GPU can't give that reading right now."""
         try:
             return read(handle)
-        except pynvml.NVMLError_NotSupported:
+        except (pynvml.NVMLError_NotSupported, pynvml.NVMLError_Unknown):
+            # NotSupported: this GPU model never gives the reading.
+            # Unknown: a passing failure. Seen on a Windows laptop GPU, where utilization fails
+            # on every other call while the GPU is idle and works on the next one. Either way
+            # this sample gets NaN and the next sample tries again; any other NVML error still
+            # propagates and drops the source.
             return math.nan
 
     def sample():
         out = {}
         for i, handle in enumerate(handles):
-            mem = pynvml.nvmlDeviceGetMemoryInfo(handle)   # bytes
-            out[f'nvidia{i}_mem_used_gib'] = mem.used / GIB
-            out[f'nvidia{i}_mem_total_gib'] = mem.total / GIB
+            # bytes; NaN for both if this sample's reading fails
+            used = _or_nan(lambda h: pynvml.nvmlDeviceGetMemoryInfo(h).used, handle)
+            total = _or_nan(lambda h: pynvml.nvmlDeviceGetMemoryInfo(h).total, handle)
+            out[f'nvidia{i}_mem_used_gib'] = used / GIB
+            out[f'nvidia{i}_mem_total_gib'] = total / GIB
             out[f'nvidia{i}_util_pct'] = _or_nan(
                 lambda h: pynvml.nvmlDeviceGetUtilizationRates(h).gpu, handle)
             # NVML reports power in milliwatts
