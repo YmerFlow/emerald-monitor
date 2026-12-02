@@ -112,6 +112,6 @@ The tests use a short sampling interval and run headlessly (matplotlib is pinned
 
 Releases go to PyPI from GitHub Actions through PyPI trusted publishing, so no API token is stored anywhere. To release:
 
-1. Bump `version` in `setup.py` and merge that to `master`.
-2. Create a GitHub release with a tag `v<version>` (for example `v0.2.0`).
+1. Bump `version` in `setup.py`, give the version's entry in [CHANGELOG.md](CHANGELOG.md) its release date, and merge that to `master`.
+2. Create a GitHub release with a tag `v<version>` (for example `v0.2.0`), using the version's changelog section as the release notes.
 3. The `Publish to PyPI` workflow builds the sdist and wheel, checks the tag matches the version, and uploads them.
