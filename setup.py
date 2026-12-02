@@ -7,15 +7,18 @@ here = os.path.abspath(os.path.dirname(__file__))
 with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
     long_description = f.read()
 
-setup(name='emerald_monitor',
-      version='0.1.0',
-      url='https://github.com/YmerFlow/emerald-monitor',
+setup(name='meerkat-monitor',
+      version='0.2.0',
+      url='https://github.com/YmerFlow/meerkat-monitor',
       author='Benjamin Bloss',
       author_email='benjamin@blossgeo.com',
       description='Monitor CPU and RAM usage of a Python process between start and stop',
       long_description=long_description,
       long_description_content_type='text/markdown',
-      license='MIT',
+      # SPDX expression, written to the License-Expression metadata field (needs setuptools >= 77,
+      # pinned in pyproject.toml). The old license= keyword only fills the free-text License field.
+      license_expression='MIT',
+      license_files=['LICENSE'],
       classifiers=[
           'Programming Language :: Python :: 3',
           'Topic :: System :: Monitoring',

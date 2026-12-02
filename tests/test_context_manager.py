@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from emerald_monitor import ResourceMonitor, resource_monitor
+from meerkat_monitor import ResourceMonitor, resource_monitor
 
 from helpers import FAST_INTERVAL, SAMPLE_WINDOW, drain
 

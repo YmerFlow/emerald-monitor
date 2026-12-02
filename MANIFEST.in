@@ -1,0 +1,5 @@
+# setuptools puts tests/test_*.py in the sdist on its own; the shared fixtures and the pytest
+# config are needed too, or the tests in an unpacked sdist cannot import.
+include pytest.ini
+include tests/conftest.py
+include tests/helpers.py

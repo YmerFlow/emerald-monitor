@@ -93,8 +93,8 @@ class ResourceMonitor(Thread):
 
         The sample timeline says how much memory and CPU were used and when; it has no idea what
         the process was doing. Wrapping work in a section records the boundaries so the timeline
-        can be attributed afterwards -- per-section duration and peak memory -- and so
-        ``plot_logs()`` can shade and label them.
+        can be attributed afterwards: ``get_section_summary()`` gives per-section duration and
+        peak memory. ``plot_logs()`` does not draw sections.
 
             with monitor.section('load'):
                 ...
@@ -161,10 +161,11 @@ class ResourceMonitor(Thread):
 
         fig, axs = plt.subplots(nrows=4, ncols=1, sharex=True, figsize=figsize)
         axs[0].plot(monitor_info[time_key], monitor_info.memory_rss, label="memory_rss", c='blue')
-        axs[0].set_ylabel(f"memory usage (Gb)")
+        # memory_rss is bytes / 1024**3, i.e. GiB
+        axs[0].set_ylabel(f"memory usage (GiB)")
 
         axs[1].plot(monitor_info[time_key], monitor_info.memory_rss.diff(), label="memory_change", c='blue')
-        axs[1].set_ylabel(f"memory usage change (Gb)")
+        axs[1].set_ylabel(f"memory usage change (GiB)")
 
         axs[2].plot(monitor_info[time_key], monitor_info.cpu_times_total, label='total', c="red")
         axs[2].plot(monitor_info[time_key], monitor_info.cpu_times_system, label='system', c="green")
