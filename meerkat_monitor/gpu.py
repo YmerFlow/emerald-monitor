@@ -4,7 +4,9 @@ Two kinds of source are read:
 
 - Framework sources (PyTorch, JAX) report the memory the process's own tensors and arrays hold.
   They work on any GPU the framework supports, but only see that framework's allocations.
-- Device sources (NVIDIA, AMD, Apple) report the whole GPU: memory used, utilization and power.
+- Device sources (NVIDIA, AMD, Apple) report the whole GPU: memory used and utilization. Power
+  is not read: on a Windows laptop GPU about 1 in 10 NVML power readings was a fixed junk value
+  (364 W on a 50 W board), and the Apple source has no power reading to match.
   They see everything on the card, including other processes.
 
 Every sampler returns a dict of ``column name -> value`` with the unit in the column name, so
@@ -103,7 +105,7 @@ def open_nvidia():
     callable or None
         A function returning, per device ``i``: ``nvidia<i>_mem_used_gib``,
         ``nvidia<i>_mem_total_gib`` [GiB], ``nvidia<i>_util_pct`` [%, share of the last sample
-        period a kernel was running] and ``nvidia<i>_power_w`` [W]. A reading the GPU does not
+        period a kernel was running]. A reading the GPU does not
         support, or that fails with NVML's "Unknown" error, is NaN for that sample. None when
         the package or the driver is missing.
     """
@@ -142,8 +144,6 @@ def open_nvidia():
             out[f'nvidia{i}_mem_total_gib'] = total / GIB
             out[f'nvidia{i}_util_pct'] = _or_nan(
                 lambda h: pynvml.nvmlDeviceGetUtilizationRates(h).gpu, handle)
-            # NVML reports power in milliwatts
-            out[f'nvidia{i}_power_w'] = _or_nan(pynvml.nvmlDeviceGetPowerUsage, handle) / 1000
         return out
     return sample
 
@@ -158,8 +158,8 @@ def open_amd():
     -------
     callable or None
         A function returning, per device ``i``: ``amd<i>_mem_used_gib``, ``amd<i>_mem_total_gib``
-        [GiB, VRAM], ``amd<i>_util_pct`` [%, graphics engine activity] and ``amd<i>_power_w``
-        [W, socket power]. Readings the GPU does not support come back as NaN. None when the
+        [GiB, VRAM] and ``amd<i>_util_pct`` [%, graphics engine activity]. Readings the GPU does
+        not support come back as NaN. None when the
         package or the driver is missing.
     """
     try:
@@ -183,7 +183,6 @@ def open_amd():
             out[f'amd{i}_mem_total_gib'] = amdsmi.amdsmi_get_gpu_memory_total(handle, vram) / GIB
             # AMD SMI returns the string "N/A" for readings a GPU does not support
             out[f'amd{i}_util_pct'] = _number(amdsmi.amdsmi_get_gpu_activity(handle)['gfx_activity'])
-            out[f'amd{i}_power_w'] = _number(amdsmi.amdsmi_get_power_info(handle)['socket_power'])
         return out
     return sample
 

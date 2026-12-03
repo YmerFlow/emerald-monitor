@@ -9,12 +9,31 @@ Notable changes to meerkat-monitor, newest first. Versions follow the release ta
 - GPU monitoring alongside CPU and RAM, on by default; `ResourceMonitor(gpu=False)` turns it off. Sources, each used only when present:
   - PyTorch: allocated and reserved memory per CUDA device (ROCm builds included) and on Apple MPS.
   - JAX: memory in use and peak per GPU device.
-  - NVIDIA: whole-GPU memory, utilization and power, with the new `[nvidia]` extra.
-  - AMD: whole-GPU VRAM, graphics activity and socket power, with the new `[amd]` extra.
+  - NVIDIA: whole-GPU memory and utilization, with the new `[nvidia]` extra.
+  - AMD: whole-GPU VRAM and graphics activity, with the new `[amd]` extra.
   - Apple: GPU utilization and GPU memory in use, read from `ioreg`.
 - GPU columns in `get_logs()` with the unit in the name, GPU memory and utilization panels in `plot_logs()`, and per-section GPU memory peaks in `get_section_summary()`.
 - `section(..., sync=True)`: sections wait for queued PyTorch GPU work at their start and end, so their times include it.
 - `scripts/gpu_check.py` to check GPU monitoring on a real machine.
+
+### Tested on
+
+- Apple M4 Max, macOS, torch 2.15 on MPS: PyTorch and Apple columns, section sync.
+- NVIDIA RTX 500 Ada laptop GPU (4 GiB, driver 596.58), Windows, torch 2.14.1 and 2.15 with CUDA 13.2, on Python 3.10 and 3.12: PyTorch and NVIDIA columns, section sync.
+- JAX on CPU only (it reports no memory there, so no columns). JAX on a GPU and AMD GPUs have only been tested with fakes.
+
+### Problems found on real hardware, and what was done
+
+NVIDIA utilization fails intermittently. On the Windows laptop GPU, NVML's utilization call failed with an "Unknown" error on every other call while the GPU was idle, and worked on the next call. Under load it never failed. The first version treated any error as a broken source and stopped NVIDIA monitoring after the second sample. Now a reading that fails with "Unknown" (or "Not supported") is NaN for that sample only, and the next sample tries again. Any other NVML error still stops NVIDIA monitoring with a printed warning.
+
+GPU power draw is not recorded. On the same laptop GPU, about 1 in 10 NVML power readings was junk: 23 of 240 readings taken over a minute at idle were exactly 364.092 or 365.892 W, on a board whose power limit is 49.9 W. Every other reading was between 1.2 W (idle) and about 50 W (full load). Left in, the junk values would have made power plots and power peaks meaningless. The options considered were:
+
+- keep every reading as the driver reports it, and document the junk;
+- blank readings above a threshold, such as twice the board's power limit, to remove the junk while keeping real readings;
+- blank anything above the board's limit, which would also cut real short spikes;
+- drop power entirely.
+
+Power was dropped. A threshold is a guess about one driver's failure mode that may not hold for the next one, and keeping junk values would mislead anyone reading the plots. Dropping it also keeps the sources consistent: the Apple source has no power reading at all without sudo, so every GPU source now reports the same two things, memory and utilization. The AMD power reading was dropped with it; its unit had not been confirmed on hardware anyway. If power is wanted later, it should come back with a test on a desktop or server GPU, where NVML power is expected to be reliable, and with a decision on how to handle junk values.
 
 ## 0.2.0 - 2026-12-02
 

@@ -101,11 +101,11 @@ There are two kinds of source:
 |---|---|---|---|
 | PyTorch | Memory held by this process's tensors, per device (CUDA, which includes ROCm builds, and Apple MPS) | torch imported by your code | `torch_cuda<i>_allocated_gib`, `torch_cuda<i>_reserved_gib`, `torch_mps_allocated_gib`, `torch_mps_driver_gib` |
 | JAX | Memory in use and peak, per GPU device | jax imported and in use by your code | `jax_gpu<i>_in_use_gib`, `jax_gpu<i>_peak_gib` |
-| NVIDIA | Whole-GPU memory, utilization and power | the `[nvidia]` extra and an NVIDIA driver | `nvidia<i>_mem_used_gib`, `nvidia<i>_mem_total_gib`, `nvidia<i>_util_pct`, `nvidia<i>_power_w` |
-| AMD | Whole-GPU VRAM, graphics activity and socket power | the `[amd]` extra and ROCm | `amd<i>_mem_used_gib`, `amd<i>_mem_total_gib`, `amd<i>_util_pct`, `amd<i>_power_w` |
+| NVIDIA | Whole-GPU memory and utilization | the `[nvidia]` extra and an NVIDIA driver | `nvidia<i>_mem_used_gib`, `nvidia<i>_mem_total_gib`, `nvidia<i>_util_pct` |
+| AMD | Whole-GPU VRAM and graphics activity | the `[amd]` extra and ROCm | `amd<i>_mem_used_gib`, `amd<i>_mem_total_gib`, `amd<i>_util_pct` |
 | Apple | GPU utilization and unified memory the GPU has in use | macOS (read from `ioreg`, no sudo) | `apple<i>_util_pct`, `apple<i>_mem_used_gib` |
 
-The framework sources see only that framework's memory in this process; the device sources see the whole GPU, including other processes. Memory is in GiB, utilization in percent and power in watts. When GPU data is present, `plot_logs()` adds a GPU memory and a GPU utilization panel, and `get_section_summary()` adds the peak of each GPU memory column per section.
+The framework sources see only that framework's memory in this process; the device sources see the whole GPU, including other processes. Memory is in GiB and utilization in percent. GPU power draw is not recorded: some laptop drivers report junk power values, and the Apple source has none to match. When GPU data is present, `plot_logs()` adds a GPU memory and a GPU utilization panel, and `get_section_summary()` adds the peak of each GPU memory column per section.
 
 A few things to know:
 
@@ -113,7 +113,8 @@ A few things to know:
 - GPU work runs asynchronously, so `section()` waits for queued PyTorch GPU work at its start and end, and its time includes that work. Pass `sync=False` to skip this. JAX work is not waited for.
 - Inside a container, NVIDIA and AMD report the GPUs the container was given.
 - Apple's `ioreg` statistics are not a documented interface. If a macOS update changes them, the monitor prints a warning, drops the Apple source and carries on with the rest.
-- If any GPU source fails during a run, it is dropped with a printed warning and CPU/RAM sampling continues.
+- A single NVIDIA reading that fails with NVML's "Unknown" error (seen for utilization on an idle Windows laptop GPU) is NaN for that sample; the next sample tries again.
+- If any GPU source fails during a run in any other way, it is dropped with a printed warning and CPU/RAM sampling continues.
 
 ## Running the tests
 

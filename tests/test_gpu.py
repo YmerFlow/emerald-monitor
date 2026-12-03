@@ -211,7 +211,7 @@ def test_jax_sampler_reads_gpu_devices_only(monkeypatch):
 
 # --- device sources ---------------------------------------------------------------------------
 
-def fake_pynvml(driver=True, power_supported=True, util_flaky=False):
+def fake_pynvml(driver=True, util_supported=True, util_flaky=False):
     """A stand-in for nvidia-ml-py's pynvml module with one GPU.
 
     ``util_flaky`` makes utilization fail with NVMLError_Unknown on every other call, as a
@@ -228,13 +228,10 @@ def fake_pynvml(driver=True, power_supported=True, util_flaky=False):
         if not driver:
             raise errors['NVMLError_DriverNotLoaded']()
 
-    def power(handle):
-        if not power_supported:
-            raise errors['NVMLError_NotSupported']()
-        return 150_000   # milliwatts
-
     def util(handle):
         util_calls.append(handle)
+        if not util_supported:
+            raise errors['NVMLError_NotSupported']()
         if util_flaky and len(util_calls) % 2 == 0:
             raise errors['NVMLError_Unknown']()
         return types.SimpleNamespace(gpu=75)
@@ -246,21 +243,20 @@ def fake_pynvml(driver=True, power_supported=True, util_flaky=False):
         nvmlDeviceGetHandleByIndex=lambda i: f'handle{i}',
         nvmlDeviceGetMemoryInfo=lambda h: types.SimpleNamespace(used=4 * GIB, total=16 * GIB),
         nvmlDeviceGetUtilizationRates=util,
-        nvmlDeviceGetPowerUsage=power,
     )
 
 
-def test_nvidia_sampler_reads_memory_utilization_and_power(monkeypatch):
+def test_nvidia_sampler_reads_memory_and_utilization(monkeypatch):
     monkeypatch.setitem(sys.modules, 'pynvml', fake_pynvml())
     assert gpu.open_nvidia()() == {
         'nvidia0_mem_used_gib': 4.0, 'nvidia0_mem_total_gib': 16.0,
-        'nvidia0_util_pct': 75, 'nvidia0_power_w': 150.0,
+        'nvidia0_util_pct': 75,
     }
 
 
 def test_nvidia_unsupported_reading_is_nan(monkeypatch):
-    monkeypatch.setitem(sys.modules, 'pynvml', fake_pynvml(power_supported=False))
-    assert math.isnan(gpu.open_nvidia()()['nvidia0_power_w'])
+    monkeypatch.setitem(sys.modules, 'pynvml', fake_pynvml(util_supported=False))
+    assert math.isnan(gpu.open_nvidia()()['nvidia0_util_pct'])
 
 
 def test_nvidia_unknown_error_is_nan_for_that_sample_only(monkeypatch):
@@ -312,16 +308,15 @@ def fake_amdsmi(driver=True):
         amdsmi_get_gpu_memory_usage=usage,
         amdsmi_get_gpu_memory_total=lambda h, t: 64 * GIB,
         amdsmi_get_gpu_activity=lambda h: {'gfx_activity': 'N/A'},
-        amdsmi_get_power_info=lambda h: {'socket_power': 300},
     )
 
 
-def test_amd_sampler_reads_memory_and_power_with_na_as_nan(monkeypatch):
+def test_amd_sampler_reads_memory_with_na_as_nan(monkeypatch):
     monkeypatch.setitem(sys.modules, 'amdsmi', fake_amdsmi())
     values = gpu.open_amd()()
     assert values['amd0_mem_used_gib'] == 6.0
     assert values['amd0_mem_total_gib'] == 64.0
-    assert values['amd0_power_w'] == 300.0
+    assert not any('power' in k for k in values)
     assert math.isnan(values['amd0_util_pct'])
 
 
